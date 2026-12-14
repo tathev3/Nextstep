@@ -9,3 +9,5 @@ resources:
 - accounts.yaml
 - recruitment.yaml
 - frontend.yaml
+- kafka.yaml
+- notifications.yaml

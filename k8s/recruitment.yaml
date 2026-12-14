@@ -44,7 +44,7 @@ spec:
             memory: 64Mi
       containers:
       - name: recruitment
-        image: nextstep-recruitment:0.2.0
+        image: nextstep-recruitment:0.3.0
         imagePullPolicy: IfNotPresent
         ports:
         - name: http

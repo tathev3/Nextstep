@@ -5,3 +5,5 @@ metadata:
 data:
   ACCOUNTS_URL: http://accounts:8000
   ALLOWED_ORIGINS: http://localhost:8081,http://127.0.0.1:8081
+  KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+  KAFKA_APPLICATION_TOPIC: nextstep.applications.v1

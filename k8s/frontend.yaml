@@ -16,6 +16,10 @@ data:
             access_log off;
             return 200 'ok';
         }
+        location = /api/notifications {
+            proxy_pass http://notifications:8000/notifications;
+            include /etc/nginx/nextstep/proxy-headers.conf;
+        }
         location /api/auth/ {
             proxy_pass http://accounts:8000/auth/;
             include /etc/nginx/nextstep/proxy-headers.conf;
@@ -76,7 +80,7 @@ spec:
       automountServiceAccountToken: false
       containers:
       - name: frontend
-        image: nextstep-frontend:0.2.0
+        image: nextstep-frontend:0.3.0
         imagePullPolicy: IfNotPresent
         ports:
         - name: http
