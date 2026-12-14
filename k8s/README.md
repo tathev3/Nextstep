@@ -5,7 +5,7 @@
 Requires Docker Desktop, Minikube, kubectl and OpenSSL.
 
 ```sh
-./scripts/deploy-minikube.sh
+bash scripts/deploy-minikube.sh
 kubectl --context=nextstep -n nextstep port-forward service/frontend 8081:80
 ```
 
