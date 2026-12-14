@@ -11,17 +11,22 @@ command -v kubectl >/dev/null
 command -v docker >/dev/null
 command -v openssl >/dev/null
 "$MINIKUBE_BIN" start -p "$PROFILE" --driver=docker --cpus=2 --memory=3072
-for component in accounts recruitment frontend; do
+for component in accounts recruitment notifications frontend; do
     if [[ "$component" == frontend ]]; then
         build_path=frontend
     else
         build_path="services/$component"
     fi
-    docker build -t "nextstep-$component:0.2.0" "$build_path"
-    "$MINIKUBE_BIN" -p "$PROFILE" image load "nextstep-$component:0.2.0" --overwrite=true
+    image_version=0.3.0
+    if [[ "$component" == accounts ]]; then image_version=0.2.0; fi
+    docker build -t "nextstep-$component:$image_version" "$build_path"
+    "$MINIKUBE_BIN" -p "$PROFILE" image load "nextstep-$component:$image_version" --overwrite=true
 done
 docker pull postgres:17-alpine
 "$MINIKUBE_BIN" -p "$PROFILE" image load postgres:17-alpine
+
+docker pull apache/kafka:4.1.2
+"$MINIKUBE_BIN" -p "$PROFILE" image load apache/kafka:4.1.2
 
 kube apply -f k8s/namespace.yaml
 if ! kube -n nextstep get secret database-credentials >/dev/null 2>&1; then
@@ -35,10 +40,11 @@ if ! kube -n nextstep get secret database-credentials >/dev/null 2>&1; then
     trap - EXIT
 fi
 kube apply -k k8s
-for database in accounts-db recruitment-db; do
+for database in accounts-db recruitment-db kafka; do
     kube -n nextstep rollout status "statefulset/$database" --timeout=300s
 done
-for component in accounts recruitment frontend; do
+kube -n nextstep wait --for=condition=complete job/kafka-init --timeout=300s
+for component in accounts recruitment notifications frontend; do
     kube -n nextstep rollout restart "deployment/$component"
     kube -n nextstep rollout status "deployment/$component" --timeout=300s
 done
