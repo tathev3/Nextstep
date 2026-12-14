@@ -1,0 +1,106 @@
+name: job-platform
+
+x-postgres: &postgres
+  image: postgres:17-alpine
+  environment:
+    POSTGRES_DB: nextstep
+    POSTGRES_USER: nextstep
+    POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+  healthcheck:
+    test: ["CMD-SHELL", "pg_isready -U nextstep -d nextstep"]
+    interval: 5s
+    timeout: 5s
+    retries: 10
+
+x-accounts-url: &accounts-url postgresql+psycopg://nextstep:${POSTGRES_PASSWORD}@db:5432/nextstep
+x-recruitment-url: &recruitment-url postgresql+psycopg://nextstep:${POSTGRES_PASSWORD}@recruitment-db:5432/nextstep
+x-origins: &origins http://localhost:8080,http://127.0.0.1:8080,http://localhost:5173,http://127.0.0.1:5173
+
+x-api-health: &api-health
+  test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+  interval: 5s
+  timeout: 5s
+  retries: 5
+  start_period: 5s
+
+services:
+  db:
+    <<: *postgres
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks: [accounts-data]
+
+  recruitment-db:
+    <<: *postgres
+    volumes:
+      - recruitment_data:/var/lib/postgresql/data
+    networks: [recruitment-data]
+
+  accounts:
+    build: ./services/accounts
+    image: nextstep-accounts:0.2.0
+    environment:
+      DATABASE_URL: *accounts-url
+      ALLOWED_ORIGINS: *origins
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8000:8000"
+    healthcheck: *api-health
+    networks: [default, accounts-data]
+
+  migrate:
+    build: ./services/recruitment
+    image: nextstep-recruitment:0.2.0
+    command: ["python", "-m", "app.migrate_legacy"]
+    environment:
+      DATABASE_URL: *recruitment-url
+      LEGACY_DATABASE_URL: *accounts-url
+    depends_on:
+      accounts:
+        condition: service_healthy
+      recruitment-db:
+        condition: service_healthy
+    networks: [default, accounts-data, recruitment-data]
+
+  recruitment:
+    build: ./services/recruitment
+    image: nextstep-recruitment:0.2.0
+    environment:
+      DATABASE_URL: *recruitment-url
+      ACCOUNTS_URL: http://accounts:8000
+      ALLOWED_ORIGINS: *origins
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:8001:8000"
+    healthcheck: *api-health
+    networks: [default, recruitment-data]
+
+  frontend:
+    build: ./frontend
+    image: nextstep-frontend:0.2.0
+    ports:
+      - "127.0.0.1:8080:80"
+    depends_on:
+      accounts:
+        condition: service_healthy
+      recruitment:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/api/health && wget -q -O /dev/null http://127.0.0.1/api/recruitment/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+networks:
+  accounts-data:
+    internal: true
+  recruitment-data:
+    internal: true
+
+volumes:
+  postgres_data:
+  recruitment_data:
