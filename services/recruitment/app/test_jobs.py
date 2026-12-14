@@ -7,9 +7,9 @@ from http.cookiejar import CookieJar
 from urllib.error import HTTPError
 from urllib.request import HTTPCookieProcessor, Request, build_opener
 
-from sqlalchemy import create_engine, delete, text
+from sqlalchemy import create_engine, delete, select, text
 
-from .database import Job, SessionLocal
+from .database import Job, OutboxEvent, SessionLocal
 
 
 class JobFlowTest(unittest.TestCase):
@@ -28,6 +28,7 @@ class JobFlowTest(unittest.TestCase):
 
     def cleanup_accounts(self):
         with SessionLocal() as db:
+            db.execute(delete(OutboxEvent).where(OutboxEvent.payload['employer_id'].as_integer().in_(self.user_ids)))
             db.execute(delete(Job).where(Job.employer_id.in_(self.user_ids)))
             db.commit()
         legacy = create_engine(os.environ["LEGACY_DATABASE_URL"])
@@ -117,3 +118,7 @@ class JobFlowTest(unittest.TestCase):
         with ThreadPoolExecutor(max_workers=2) as pool:
             codes=list(pool.map(lambda _:self.apply()[0],range(2)))
         self.assertEqual(sorted(codes),[201,409])
+        with SessionLocal() as db:
+            events = db.scalars(select(OutboxEvent).where(OutboxEvent.payload['employer_id'].as_integer() == self.owner_id)).all()
+            self.assertEqual(len(events), 1)
+            self.assertEqual(events[0].payload['event_type'], 'application.submitted')

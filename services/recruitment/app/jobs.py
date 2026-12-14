@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session, defer
 
 from .database import Application, Job, get_db
 from .identity import Identity, current_user
+from .messaging import queue_application_event
 
 DB = Annotated[Session, Depends(get_db)]
 
@@ -139,6 +140,8 @@ def apply(job_id: int, user: CurrentUser, db: DB,
                               candidate_name=user.name, candidate_email=user.email)
     db.add(application)
     try:
+        db.flush()
+        queue_application_event(db, application, job)
         db.commit()
     except IntegrityError:
         db.rollback()

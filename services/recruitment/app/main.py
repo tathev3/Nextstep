@@ -1,3 +1,4 @@
+import logging
 from typing import Literal
 from contextlib import asynccontextmanager
 import os
@@ -7,12 +8,19 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from .database import Base, engine
 from .jobs import router as jobs_router
+from .messaging import ApplicationPublisher
 
 
 @asynccontextmanager
 async def lifespan(app):
+    logging.basicConfig(level=logging.INFO)
     Base.metadata.create_all(engine)
-    yield
+    publisher = ApplicationPublisher()
+    publisher.start()
+    try:
+        yield
+    finally:
+        publisher.stop()
 
 app = FastAPI(
     title="Nextstep Recruitment API",

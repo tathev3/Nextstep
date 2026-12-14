@@ -1,7 +1,7 @@
 import os
 from datetime import datetime
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, String, Text, Boolean, UniqueConstraint, LargeBinary, create_engine, func
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, String, Text, Boolean, UniqueConstraint, LargeBinary, JSON, create_engine, func
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
 engine = create_engine(os.environ['DATABASE_URL'], pool_pre_ping=True)
@@ -50,3 +50,11 @@ class Application(Base):
 def get_db():
     with SessionLocal() as db:
         yield db
+
+
+class OutboxEvent(Base):
+    __tablename__ = 'outbox_events'
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    payload: Mapped[dict] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
