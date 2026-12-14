@@ -29,7 +29,7 @@ docker compose down
 Install Docker Desktop, Minikube and kubectl, then start Docker Desktop.
 
 ```sh
-./scripts/deploy-minikube.sh
+bash scripts/deploy-minikube.sh
 kubectl --context=nextstep -n nextstep port-forward service/frontend 8081:80
 ```
 
