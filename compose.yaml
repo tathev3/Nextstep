@@ -52,7 +52,7 @@ services:
 
   migrate:
     build: ./services/recruitment
-    image: nextstep-recruitment:0.2.0
+    image: nextstep-recruitment:0.3.0
     command: ["python", "-m", "app.migrate_legacy"]
     environment:
       DATABASE_URL: *recruitment-url
@@ -66,10 +66,12 @@ services:
 
   recruitment:
     build: ./services/recruitment
-    image: nextstep-recruitment:0.2.0
+    image: nextstep-recruitment:0.3.0
     environment:
       DATABASE_URL: *recruitment-url
       ACCOUNTS_URL: http://accounts:8000
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      KAFKA_APPLICATION_TOPIC: nextstep.applications.v1
       ALLOWED_ORIGINS: *origins
     depends_on:
       migrate:
@@ -81,7 +83,7 @@ services:
 
   frontend:
     build: ./frontend
-    image: nextstep-frontend:0.2.0
+    image: nextstep-frontend:0.3.0
     ports:
       - "127.0.0.1:8080:80"
     depends_on:
@@ -89,11 +91,80 @@ services:
         condition: service_healthy
       recruitment:
         condition: service_healthy
+      notifications:
+        condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/api/health && wget -q -O /dev/null http://127.0.0.1/api/recruitment/health"]
       interval: 5s
       timeout: 5s
       retries: 5
+
+  kafka:
+    image: apache/kafka:4.1.2
+    environment:
+      KAFKA_NODE_ID: '1'
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: '1'
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: '1'
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: '1'
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: '0'
+      KAFKA_NUM_PARTITIONS: '1'
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_HEAP_OPTS: -Xms256m -Xmx256m
+      CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk
+    volumes:
+    - kafka_data:/var/lib/kafka/data
+    healthcheck:
+      test:
+      - CMD-SHELL
+      - /opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092
+        >/dev/null 2>&1
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 30s
+  kafka-init:
+    image: apache/kafka:4.1.2
+    entrypoint:
+    - /opt/kafka/bin/kafka-topics.sh
+    command:
+    - --bootstrap-server
+    - kafka:9092
+    - --create
+    - --if-not-exists
+    - --topic
+    - nextstep.applications.v1
+    - --partitions
+    - '1'
+    - --replication-factor
+    - '1'
+    depends_on:
+      kafka:
+        condition: service_healthy
+  notifications:
+    build: ./services/notifications
+    image: nextstep-notifications:0.3.0
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      KAFKA_APPLICATION_TOPIC: nextstep.applications.v1
+      ACCOUNTS_URL: http://accounts:8000
+      NOTIFICATIONS_DATABASE: /data/notifications.sqlite3
+    volumes:
+    - notifications_data:/data
+    ports:
+    - 127.0.0.1:8002:8000
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+      accounts:
+        condition: service_healthy
+    healthcheck: *api-health
 
 networks:
   accounts-data:
@@ -104,3 +175,5 @@ networks:
 volumes:
   postgres_data:
   recruitment_data:
+  kafka_data:
+  notifications_data:
